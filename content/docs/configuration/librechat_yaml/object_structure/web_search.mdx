@@ -21,7 +21,7 @@ webSearch:
   serperApiKey: "${SERPER_API_KEY}"
   searxngInstanceUrl: "${SEARXNG_INSTANCE_URL}"
   searxngApiKey: "${SEARXNG_API_KEY}"
-  searchProvider: "serper" # Options: "serper", "searxng", "tavily", "keenable"
+  searchProvider: "serper" # Options: "serper", "searxng", "tavily", "keenable", "parallel"
 
   # Optional: query options sent to a SearXNG instance
   searxngSearchOptions:
@@ -46,11 +46,22 @@ webSearch:
     attributionTitle: "LibreChat"
     timeout: 15000
 
+  # Parallel Configuration (search and/or scraper)
+  parallelApiKey: "${PARALLEL_API_KEY}"
+  # Optional: custom Parallel-compatible endpoints
+  parallelSearchUrl: "${PARALLEL_SEARCH_URL}"
+  parallelExtractUrl: "${PARALLEL_EXTRACT_URL}"
+  parallelSearchOptions:
+    mode: "fast"
+    maxResults: 10
+  parallelScraperOptions:
+    maxCharsPerResult: 3500
+
   # Scraper Configuration
   firecrawlApiKey: "${FIRECRAWL_API_KEY}"
   firecrawlApiUrl: "${FIRECRAWL_API_URL}"
   firecrawlVersion: "${FIRECRAWL_VERSION}"
-  scraperProvider: "firecrawl" # Options: "firecrawl", "serper", "tavily", "keenable"
+  scraperProvider: "firecrawl" # Options: "firecrawl", "serper", "tavily", "keenable", "parallel"
 
   # Reranker Configuration
   jinaApiKey: "${JINA_API_KEY}"
@@ -70,7 +81,7 @@ webSearch:
 
 LibreChat validates each connection it opens for web search, scraping, and reranking. Private, loopback, link-local, and cloud-metadata destinations are blocked by default, including redirect hops and hostnames that resolve to a private address at connect time.
 
-Use `webSearch.allowedAddresses` when a configured SearXNG, Firecrawl, Jina, Tavily-compatible, Keenable-compatible, or related provider endpoint is deliberately private:
+Use `webSearch.allowedAddresses` when a configured SearXNG, Firecrawl, Jina, Tavily-compatible, Keenable-compatible, Parallel-compatible, or related provider endpoint is deliberately private:
 
 ```yaml filename="webSearch / allowedAddresses"
 webSearch:
@@ -97,7 +108,7 @@ If a saved user URL would otherwise be paired with the server's key, LibreChat i
 
 <OptionTable
   options={[
-    ['searchProvider', 'String', 'Specifies which search provider to use.', 'Options: "serper", "searxng", "tavily", "keenable"'],
+    ['searchProvider', 'String', 'Specifies which search provider to use.', 'Options: "serper", "searxng", "tavily", "keenable", "parallel"'],
   ]}
 />
 
@@ -303,6 +314,51 @@ The page-fetch endpoint is configured separately with the environment-only `KEEN
   ]}
 />
 
+### parallelApiKey
+
+<OptionTable
+  options={[
+    ['parallelApiKey', 'String', 'Environment variable name for the Parallel API key. Used for search, image search and the scraper. If not set in .env, users will be prompted to provide it via UI.', '${PARALLEL_API_KEY}'],
+  ]}
+/>
+
+**Note:** Get your API key from [Parallel](https://platform.parallel.ai)
+
+### parallelSearchUrl
+
+<OptionTable
+  options={[
+    ['parallelSearchUrl', 'String', 'Environment variable name for a custom Parallel Search API URL. Optional; defaults to https://api.parallel.ai/v1/search when unset.', '${PARALLEL_SEARCH_URL}'],
+  ]}
+/>
+
+Image searches go to the same URL with its trailing `/search` replaced by `/images/search`, so a proxy that keeps Parallel's paths carries them too. If the URL does not end in `/search`, image searches are skipped rather than sent to a guessed address.
+
+### parallelSearchOptions
+
+<OptionTable
+  options={[
+    ['parallelSearchOptions', 'Object', 'Configuration options for Parallel search.', ''],
+  ]}
+/>
+
+**Subkeys:**
+
+<OptionTable
+  options={[
+    ['mode', 'String', 'Speed and depth of the search. "turbo" takes about 200 ms, "fast" about 700 ms, "basic" about 1 s, and "advanced" about 3 s with the deepest results. Image searches always use "fast".', 'Options: "turbo", "fast", "basic", "advanced". Default: "fast"'],
+    ['maxResults', 'Number', 'The maximum number of search results to return.', 'Range: 1-20. Default: 10'],
+    ['maxCharsPerResult', 'Number', 'Maximum excerpt characters per search result.', 'Default: set by Parallel'],
+    ['maxCharsTotal', 'Number', 'Maximum excerpt characters across all search results.', 'Default: set by Parallel'],
+    ['clientModel', 'String', 'Name of the model that will read the results, sent to Parallel as `client_model`.', ''],
+    ['includeDomains', 'Array of Strings', 'Restrict search to these domains.', ''],
+    ['excludeDomains', 'Array of Strings', 'Exclude these domains from results.', ''],
+    ['timeout', 'Number', 'Client-side HTTP request timeout in milliseconds.', 'Range: 0-120000. Default: 15000'],
+  ]}
+/>
+
+The search tool's own inputs also reach Parallel: a date range becomes a published-after filter, a two-letter country code sets the result location, and image searches use Parallel's image search. News and video searches are skipped, because Parallel has no news or video search, and the global [`safeSearch`](#safesearch) setting does not apply.
+
 ## Scrapers
 
 ### firecrawlApiKey
@@ -337,7 +393,7 @@ The page-fetch endpoint is configured separately with the environment-only `KEEN
 
 <OptionTable
   options={[
-    ['scraperProvider', 'String', 'Specifies which scraper service to use.', 'Options: "firecrawl", "serper", "tavily", "keenable"'],
+    ['scraperProvider', 'String', 'Specifies which scraper service to use.', 'Options: "firecrawl", "serper", "tavily", "keenable", "parallel"'],
   ]}
 />
 
@@ -578,6 +634,57 @@ webSearch:
   keenableScraperOptions:
     timeout: 15000
 ```
+
+### parallelExtractUrl
+
+<OptionTable
+  options={[
+    ['parallelExtractUrl', 'String', 'Environment variable name for a custom Parallel Extract API URL. Optional; defaults to https://api.parallel.ai/v1/extract when unset.', '${PARALLEL_EXTRACT_URL}'],
+  ]}
+/>
+
+### parallelScraperOptions
+
+<OptionTable
+  options={[
+    ['parallelScraperOptions', 'Object', 'Configuration options for Parallel Extract (scraper).', ''],
+  ]}
+/>
+
+**Subkeys:**
+
+<OptionTable
+  options={[
+    ['maxCharsPerResult', 'Number', 'Maximum excerpt characters per page.', 'Default: 3500 when rerankerType is "none"; otherwise set by Parallel'],
+    ['maxCharsTotal', 'Number', 'Maximum excerpt characters across all extracted pages.', 'Default: set by Parallel'],
+    ['clientModel', 'String', 'Name of the model that will read the results, sent to Parallel as `client_model`.', ''],
+    ['fullContent', 'Boolean', 'Also return each page\'s full content. With a reranker, the reranker then picks from the full page instead of the excerpts.', 'Default: false'],
+    ['timeout', 'Number', 'Client-side HTTP request timeout in milliseconds. The global scraperTimeout takes precedence when set.', 'Range: 0-120000. Default: 7500'],
+  ]}
+/>
+
+Parallel Extract returns excerpts already ranked against the search query. How they are used depends on [`rerankerType`](#rerankertype):
+
+- **`none`**: the excerpts are the highlights the model reads, at up to 3,500 characters per page. No reranker key is needed.
+- **`jina` or `cohere`**: the reranker chooses highlights from the extracted text, as it does for every other scraper.
+
+```yaml filename="webSearch"
+webSearch:
+  searchProvider: parallel
+  scraperProvider: parallel
+  rerankerType: none
+  parallelApiKey: "${PARALLEL_API_KEY}"
+  # Optional: custom Parallel-compatible endpoints
+  # parallelSearchUrl: "${PARALLEL_SEARCH_URL}"
+  # parallelExtractUrl: "${PARALLEL_EXTRACT_URL}"
+  parallelSearchOptions:
+    mode: fast
+    maxResults: 10
+    # includeDomains:
+    #   - example.com
+```
+
+**Note:** For detailed information about Parallel's API, see the [Parallel documentation](https://docs.parallel.ai).
 
 ## Rerankers
 

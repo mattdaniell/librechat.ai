@@ -7,7 +7,7 @@ LibreChat's web search feature allows you to search the internet and retrieve re
 
 ## Quick Start
 
-To get started with web search, configure a search provider and scraper. Most providers require API keys; Keenable works without one for both search and page fetch, with an optional key to raise its public rate limits. Reranking can use Jina or Cohere, or be disabled with `rerankerType: "none"`. You can configure the stack in two ways:
+To get started with web search, configure a search provider and scraper. Most providers require API keys; Keenable works without one for both search and page fetch, with an optional key to raise its public rate limits. Parallel covers search, page extraction and image search with one key. Reranking can use Jina or Cohere, or be disabled with `rerankerType: "none"`. You can configure the stack in two ways:
 
 <Callout type="warning" title="Private self-hosted endpoints">
   Web search, scrape, and rerank connections block private, loopback, link-local, and cloud-metadata destinations by default. If SearXNG, Firecrawl, Jina, or another configured provider endpoint is private, add its exact host and port to [`webSearch.allowedAddresses`](/docs/configuration/librechat_yaml/object_structure/web_search#ssrf-protection-and-private-providers).
@@ -24,6 +24,8 @@ To get started with web search, configure a search provider and scraper. Most pr
    TAVILY_API_KEY=your_tavily_api_key
    # or use Keenable keyless; this optional key raises public rate limits
    KEENABLE_API_KEY=your_keenable_api_key
+   # or
+   PARALLEL_API_KEY=your_parallel_api_key
 
    # Scraper (choose one)
    FIRECRAWL_API_KEY=your_firecrawl_api_key
@@ -34,6 +36,8 @@ To get started with web search, configure a search provider and scraper. Most pr
    # or
    TAVILY_API_KEY=your_tavily_api_key
    # or use Keenable keyless with the same optional key
+   # or
+   PARALLEL_API_KEY=your_parallel_api_key
 
    # Reranker (Optional - choose one, or set rerankerType: "none")
    JINA_API_KEY=your_jina_api_key
@@ -54,9 +58,20 @@ To get started with web search, configure a search provider and scraper. Most pr
 
    See the [full Keenable configuration](/docs/configuration/librechat_yaml/object_structure/web_search#keenablescraperoptions) for optional search, fetch, and rate-limit settings.
 
+   To use Parallel for search and scraping with one key and no reranker:
+
+   ```yaml filename="librechat.yaml"
+   webSearch:
+     searchProvider: parallel
+     scraperProvider: parallel
+     rerankerType: none
+   ```
+
+   See the [full Parallel configuration](/docs/configuration/librechat_yaml/object_structure/web_search#parallelscraperoptions) for search mode, result limits, and domain filters.
+
 2. **User Interface** (If environment variables are not set):
    - Users will be prompted to enter the required API keys when they first use the web search feature
-   - They can choose which search provider (Serper, SearXNG, Tavily, or Keenable), scraper, and reranker service (Jina, Cohere, or none) to use
+   - They can choose which search provider (Serper, SearXNG, Tavily, Keenable, or Parallel), scraper, and reranker service (Jina, Cohere, or none) to use
 
 User-supplied Firecrawl and SearXNG URLs cannot be paired with the deployment's API key. Supply your own URL/key pair, or have an administrator configure both. Firecrawl otherwise ignores the optional user URL and uses its default endpoint; SearXNG cannot initialize that mixed-ownership configuration because its URL is required. Keyless SearXNG remains supported. See [Credential Ownership](/docs/configuration/librechat_yaml/object_structure/web_search#credential-ownership).
 
@@ -93,6 +108,13 @@ Each enabled external service requires its own API key. Here's how to obtain the
 2. No API key is required for the public search and fetch endpoints
 3. Optionally set `KEENABLE_API_KEY` to raise the public rate limits
 4. Use `KEENABLE_API_URL` only to override the search endpoint and `KEENABLE_FETCH_URL` only to override the page-fetch endpoint
+
+#### Parallel
+1. Visit [Parallel](https://platform.parallel.ai)
+2. Sign up for an account
+3. Copy your API key
+4. Set `PARALLEL_API_KEY` in your environment variables or provide it through the UI
+5. Parallel can be used as both a search provider and a scraper provider, with the same key
 
 ### Scraper: Firecrawl
 
@@ -139,6 +161,10 @@ Search providers are responsible for performing the initial web search and retur
 - **Keenable**: Keyless web search with optional higher-rate authentication
   - Supports domain-restricted search, result limits, attribution titles, and request timeouts
   - Can also serve as a scraper provider
+- **Parallel**: Search API built for AI agents
+  - Get your API key from [Parallel](https://platform.parallel.ai)
+  - Supports search modes from "turbo" to "advanced", domain filtering, date ranges, result location, and image search
+  - Can also serve as a scraper provider
 
 ### 2. Scrapers
 
@@ -156,6 +182,10 @@ Scrapers extract the actual content from web pages returned by the search provid
 - **Keenable**: Keyless page fetch
   - Uses the same optional API key as Keenable search
   - Supports attribution titles and request timeouts
+
+- **Parallel**: Batch URL extraction via Parallel Extract API
+  - Uses the same `PARALLEL_API_KEY` as the search provider
+  - Returns excerpts ranked against the query; with `rerankerType: "none"` they are used as the highlights directly
 
 **Planned Scrapers:**
 - **Local Firecrawl**: Self-hosted version of Firecrawl
@@ -215,6 +245,14 @@ webSearch:
     attributionTitle: "LibreChat"
     timeout: 15000
 
+  # Parallel Configuration (search and/or scraper)
+  parallelApiKey: "${CUSTOM_PARALLEL_API_KEY}"
+  parallelSearchUrl: "${CUSTOM_PARALLEL_SEARCH_URL}"   # Optional
+  parallelExtractUrl: "${CUSTOM_PARALLEL_EXTRACT_URL}" # Optional
+  parallelSearchOptions:
+    mode: "fast"
+    maxResults: 10
+
   # Scraper Configuration
   firecrawlApiKey: "${CUSTOM_FIRECRAWL_API_KEY}"
   firecrawlApiUrl: "${CUSTOM_FIRECRAWL_API_URL}"
@@ -242,10 +280,12 @@ webSearch:
   # searchProvider: "searxng" # Only use SearXNG for search
   # searchProvider: "tavily"  # Only use Tavily for search
   # searchProvider: "keenable" # Use keyless Keenable search
+  # searchProvider: "parallel" # Only use Parallel for search
   scraperProvider: "firecrawl"    # Only use Firecrawl for scraping
   # scraperProvider: "serper" # Only use Serper for scraping
   # scraperProvider: "tavily" # Only use Tavily for scraping
   # scraperProvider: "keenable" # Use keyless Keenable page fetch
+  # scraperProvider: "parallel" # Only use Parallel for scraping
   rerankerType: "jina"        # Options: "jina", "cohere", "none"
 ```
 
@@ -258,6 +298,7 @@ If the admin hasn't configured all the necessary API keys, users will be prompte
 3. Configure the Firecrawl API URL if needed (optional)
 4. Configure the Jina API URL if needed (optional)
 5. Configure Tavily or Keenable endpoint overrides if needed (optional)
+6. Enter one Parallel API key for both Parallel search and scraping
 
 ## Usage
 
@@ -284,6 +325,9 @@ There is no separate web search button. The option lives in the **Tools** sectio
 - Keenable search and page fetch are keyless by default; an optional key raises public rate limits
 - `KEENABLE_API_URL` overrides only search, while `KEENABLE_FETCH_URL` overrides only page fetch
 - Pair `searchProvider: "keenable"`, `scraperProvider: "keenable"`, and `rerankerType: "none"` for a fully keyless stack
+- Pair `searchProvider: "parallel"`, `scraperProvider: "parallel"`, and `rerankerType: "none"` for a one-key stack: Parallel's ranked excerpts become the highlights
+- The Parallel Search and Extract API URLs are optional and default to Parallel's hosted services; image search follows the search URL
+- Parallel skips news and video searches and does not use the global `safeSearch` setting
 - Safe search provides three levels of content filtering: OFF (0), MODERATE (1 - default), and STRICT (2)
 - Tavily does not inherit the global `safeSearch` setting by default; use `tavilySearchOptions.safeSearch` only if your Tavily account supports `safe_search`
 - The scraper timeout is set to 7.5 seconds (7500ms) by default
